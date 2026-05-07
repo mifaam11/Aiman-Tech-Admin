@@ -1,0 +1,119 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User profile information and role-based access control.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "editor", "viewer"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "BlogPost": {
+      "title": "Blog Post",
+      "description": "A blog post entry on the website.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "summary": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "thumbnail": { "type": "string" },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "tags": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["title", "content", "authorId", "status"]
+    },
+    "SiteSettings": {
+      "title": "Website Settings",
+      "description": "Global configuration settings for the Aiman Tech website.",
+      "type": "object",
+      "properties": {
+        "siteName": { "type": "string" },
+        "contactEmail": { "type": "string" },
+        "footerText": { "type": "string" },
+        "maintenanceMode": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["siteName"]
+    },
+    "TechService": {
+      "title": "Tech Service",
+      "description": "A service offered by Aiman Tech.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "iconName": { "type": "string" },
+        "category": { "type": "string" },
+        "active": { "type": "boolean" },
+        "order": { "type": "integer" }
+      },
+      "required": ["name", "description", "iconName", "active"]
+    },
+    "DigitalProduct": {
+      "title": "Digital Product",
+      "description": "A digital asset for sale in the shop.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "price": { "type": "number" },
+        "category": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "archived"] }
+      },
+      "required": ["name", "description", "price", "status"]
+    },
+    "PublicOpportunity": {
+      "title": "Public Opportunity",
+      "description": "A job listing or government scheme.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "type": { "type": "string", "enum": ["job", "scheme"] },
+        "description": { "type": "string" },
+        "link": { "type": "string" },
+        "category": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "expired"] }
+      },
+      "required": ["title", "type", "description", "link", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles and permissions."
+    },
+    "/posts/{postId}": {
+      "schema": "BlogPost",
+      "description": "Blog posts collection."
+    },
+    "/services/{serviceId}": {
+      "schema": "TechService",
+      "description": "Collection of tech services offered."
+    },
+    "/products/{productId}": {
+      "schema": "DigitalProduct",
+      "description": "Catalog of digital products."
+    },
+    "/opportunities/{opportunityId}": {
+      "schema": "PublicOpportunity",
+      "description": "Collection for public jobs and schemes."
+    },
+    "/settings/site": {
+      "schema": "SiteSettings",
+      "description": "Static document for site settings."
+    }
+  }
+}

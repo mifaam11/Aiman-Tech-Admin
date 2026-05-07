@@ -1,0 +1,149 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Helpers
+    function isSignedIn() { return request.auth != null; }
+    function isEmailVerified() { return request.auth.token.email_verified == true; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    
+    // Auth tokens NEVER contain custom claims. Roles are stored in the 'users' collection.
+    // Bootstrapped Admin: Only the initial developer email bypasses the role check during first setup.
+    function getUserData() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function isAdmin() { 
+      return isSignedIn() && (
+        getUserData().role == 'admin' || 
+        request.auth.token.email == 'mifaam11@gmail.com'
+      ); 
+    }
+    function isEditor() { return isSignedIn() && (getUserData().role == 'editor' || isAdmin()); }
+
+    // Validation Helpers
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) && 
+             data.uid == request.auth.uid &&
+             data.email == request.auth.token.email &&
+             data.role in ['admin', 'editor', 'viewer'] &&
+             data.createdAt == request.time;
+    }
+
+    function isValidBlogPost(data) {
+       return data.keys().hasAll(['title', 'content', 'authorId', 'authorName', 'status', 'createdAt', 'updatedAt']) &&
+              data.title is string && data.title.size() <= 200 &&
+              data.content is string && data.content.size() <= 50000 &&
+              data.authorId == request.auth.uid &&
+              data.status in ['draft', 'published'] &&
+              data.updatedAt == request.time;
+    }
+    
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll(['siteName', 'updatedAt']) &&
+             data.siteName is string && data.siteName.size() <= 100 &&
+             data.updatedAt == request.time;
+    }
+
+    function isValidTechService(data) {
+      return data.keys().hasAll(['name', 'description', 'iconName', 'active', 'order', 'updatedAt']) &&
+             data.name is string && data.name.size() <= 100 &&
+             data.description is string && data.description.size() <= 2000 &&
+             data.iconName is string &&
+             data.active is bool &&
+             data.updatedAt == request.time;
+    }
+
+    function isValidProduct(data) {
+       return data.keys().hasAll(['name', 'description', 'price', 'currency', 'status', 'createdAt', 'updatedAt']) &&
+              data.name is string && data.name.size() <= 200 &&
+              data.price is number && data.price >= 0 &&
+              data.status in ['active', 'archived'] &&
+              data.updatedAt == request.time;
+    }
+
+    function isValidOpportunity(data) {
+      return data.keys().hasAll(['title', 'type', 'description', 'link', 'status', 'createdAt', 'updatedAt']) &&
+             data.title is string && data.title.size() <= 300 &&
+             data.type in ['job', 'scheme'] &&
+             data.description is string && data.description.size() <= 5000 &&
+             data.link is string &&
+             data.status in ['active', 'expired'] &&
+             data.updatedAt == request.time;
+    }
+
+    // --- Collections ---
+
+    match /products/{productId} {
+      allow get: if true;
+      allow list: if true;
+      allow write: if isEditor() && isValidProduct(incoming()) && isValidId(productId);
+    }
+
+    match /opportunities/{opportunityId} {
+      allow get: if true;
+      allow list: if true;
+      allow write: if isEditor() && isValidOpportunity(incoming()) && isValidId(opportunityId);
+    }
+
+    match /services/{serviceId} {
+      allow get: if true;
+      allow list: if true;
+      allow write: if isAdmin() && isValidTechService(incoming()) && isValidId(serviceId);
+    }
+
+    match /users/{userId} {
+      // Permission to read individual profile
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      // Admins can list all users for management
+      allow list: if isAdmin();
+      
+      // Anyone can register their own profile, but only as their own UID
+      allow create: if isSignedIn() && isValidUser(incoming()) && (
+        // Only allow setting 'admin' role if it's the bootstrapped email
+        (incoming().role != 'admin' || request.auth.token.email == 'mifaam11@gmail.com')
+      ) && isValidId(userId);
+
+      // Only admins can update roles. Normal users can't touch their profile once created for now.
+      allow update: if (isAdmin() || (isSignedIn() && request.auth.uid == userId)) && (
+        // Action: Update Role (Admin Only)
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role'])) ||
+        // Action: Update Profile Info
+        (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['displayName']))
+      ) && incoming().uid == existing().uid && incoming().email == existing().email;
+    }
+
+    match /posts/{postId} {
+      // Public can read published posts. Editors/Admins see everything.
+      allow get: if (existing().status == 'published' || isEditor());
+      allow list: if (resource.data.status == 'published' || isEditor());
+
+      allow create: if isEditor() && isValidBlogPost(incoming()) && isValidId(postId);
+      
+      allow update: if isEditor() && isValidBlogPost(incoming()) && (
+        // IMMUTABLE FIELDS
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        // IDENTITY GUARD: Only author or admin can edit
+        (isAdmin() || existing().authorId == request.auth.uid) &&
+        (
+          // Action: Content Update
+          (incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'summary', 'thumbnail', 'status', 'updatedAt', 'tags', 'authorName']))
+        )
+      );
+      
+      allow delete: if isAdmin() || (isEditor() && existing().authorId == request.auth.uid);
+    }
+
+    match /settings/{settingId} {
+      // Config is readable by everyone to allow site to render
+      allow get: if true;
+      allow list: if false; // Only get() allowed for specific static docs
+      
+      allow write: if isAdmin() && isValidSiteSettings(incoming()) && isValidId(settingId);
+    }
+  }
+}
